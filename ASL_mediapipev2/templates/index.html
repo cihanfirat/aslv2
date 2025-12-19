@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>İşaret Dili Çevirici (MediaPipe)</title>
+    <style>
+        body { font-family: sans-serif; text-align: center; background-color: #f0f0f0; }
+        h1 { color: #333; }
+        #container { position: relative; display: inline-block; margin-top: 20px; }
+        video { border: 2px solid #333; border-radius: 10px; transform: scaleX(-1); } /* Kamerayı ayna gibi çevir */
+        #result { 
+            margin-top: 20px; 
+            font-size: 2em; 
+            font-weight: bold; 
+            color: #007bff; 
+            background: white; 
+            padding: 10px; 
+            border-radius: 10px; 
+            display: inline-block;
+        }
+        #confidence { font-size: 0.5em; color: #666; display: block;}
+    </style>
+</head>
+<body>
+
+    <h1>Canlı İşaret Dili Çevirici</h1>
+    
+    <div id="container">
+        <video id="video" width="640" height="480" autoplay></video>
+        <canvas id="canvas" width="640" height="480" style="display:none;"></canvas>
+    </div>
+
+    <div id="result">
+        Harf: <span id="prediction">-</span>
+        <span id="confidence">Güven: %0</span>
+    </div>
+
+    <script>
+        const video = document.getElementById('video');
+        const canvas = document.getElementById('canvas');
+        const predictionText = document.getElementById('prediction');
+        const confidenceText = document.getElementById('confidence');
+        const context = canvas.getContext('2d');
+
+        // Kamerayı Başlat
+        navigator.mediaDevices.getUserMedia({ video: true })
+            .then(stream => {
+                video.srcObject = stream;
+            })
+            .catch(err => {
+                console.error("Kamera hatası:", err);
+                alert("Kameraya erişilemedi!");
+            });
+
+        // Sunucuya Görüntü Gönder
+        function sendFrame() {
+            // Videoyu canvas'a çiz
+            context.drawImage(video, 0, 0, canvas.width, canvas.height);
+            
+            // Resmi Base64 formatına çevir
+            const imageData = canvas.toDataURL('image/jpeg');
+
+            // Flask'a gönder
+            fetch('/predict', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ image: imageData })
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.prediction) {
+                    predictionText.innerText = data.prediction;
+                    confidenceText.innerText = "Güven: %" + (data.confidence * 100).toFixed(1);
+                } else if (data.error) {
+                    console.log("Hata:", data.error);
+                }
+            })
+            .catch(error => console.error('Hata:', error));
+        }
+
+        // Her 200ms'de bir (saniyede 5 kare) sunucuya istek at
+        setInterval(sendFrame, 200);
+    </script>
+</body>
+</html>
